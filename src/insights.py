@@ -300,3 +300,88 @@ def three_recommendations(df) -> list:
             "compare your AMC with peers on file data only."
         ),
     ]
+
+
+def diagnosis(df) -> dict:
+    """
+    Diagnosis banner for the SIP Health page: a badge, a headline and
+    a short paragraph. Every number comes from the loaded data.
+    Returns dict with keys: badge, badge_level ("warning" or
+    "success"), headline, paragraph, source_line.
+    """
+    if df is None or df.empty:
+        return {
+            "badge": "Data not available",
+            "badge_level": "warning",
+            "headline": "No SIP data is loaded yet.",
+            "paragraph": (
+                "Add rows to data/sip_monthly.csv and this banner will "
+                "summarise what the data says."),
+            "source_line": "Source: Data not available",
+        }
+
+    first, latest = df.iloc[0], df.iloc[-1]
+    above = df[df["stoppage_ratio_pct"] > 100]
+    new_change = pct_change(latest["new_sip_lakh"], first["new_sip_lakh"])
+    contrib_change = pct_change(
+        latest["sip_contribution_cr"], first["sip_contribution_cr"])
+    available = df.dropna(subset=["avg_contribution_rs"])
+    if len(available) >= 2:
+        avg_change = pct_change(available.iloc[-1]["avg_contribution_rs"],
+                                available.iloc[0]["avg_contribution_rs"])
+        avg_phrase = (
+            f"average contribution moved {_num(avg_change, 1)}% "
+            f"(Rs {_num(available.iloc[0]['avg_contribution_rs'])} to "
+            f"Rs {_num(available.iloc[-1]['avg_contribution_rs'])})")
+    else:
+        avg_change = None
+        avg_phrase = "average contribution trend is Data not available"
+
+    source_name = str(latest.get("source_name", "") or "").strip()
+    date_checked = str(latest.get("date_checked", "") or "").strip()
+    source_line = f"Source: {source_name or 'Data not available'}"
+    if date_checked:
+        source_line += f" · Checked {date_checked}"
+
+    if len(above) > 0:
+        labels = ", ".join(_label(r) for _, r in above.iterrows())
+        badge = f"Stoppage Ratio > 100% ({labels})"
+        badge_level = "warning"
+        if new_change is not None and new_change < 0 and (
+                avg_change is None or abs(avg_change) < abs(new_change)):
+            headline = (
+                f"More SIPs closed than started — driven by a "
+                f"{abs(new_change):.1f}% drop in new registrations, "
+                f"not ticket-size cuts.")
+        else:
+            headline = (
+                "More SIPs closed than started in the latest loaded "
+                "months.")
+        paragraph = (
+            f"From {_label(first)} to {_label(latest)}, new SIPs moved "
+            f"from {_num(first['new_sip_lakh'])} lakh to "
+            f"{_num(latest['new_sip_lakh'])} lakh "
+            f"({_num(new_change, 1)}%), total contribution moved "
+            f"{_num(contrib_change, 1)}%, and {avg_phrase}. "
+            f"Acquisition recovery is the immediate lever for AMCs.")
+    else:
+        badge = f"Stoppage Ratio at or below 100% ({_label(latest)})"
+        badge_level = "success"
+        headline = (
+            f"New SIPs are keeping ahead of closures: stoppage ratio "
+            f"{_num(latest['stoppage_ratio_pct'])}% in "
+            f"{_label(latest)}.")
+        paragraph = (
+            f"From {_label(first)} to {_label(latest)}, new SIPs moved "
+            f"from {_num(first['new_sip_lakh'])} lakh to "
+            f"{_num(latest['new_sip_lakh'])} lakh "
+            f"({_num(new_change, 1)}%), total contribution moved "
+            f"{_num(contrib_change, 1)}%, and {avg_phrase}.")
+
+    return {
+        "badge": badge,
+        "badge_level": badge_level,
+        "headline": headline,
+        "paragraph": paragraph,
+        "source_line": source_line,
+    }

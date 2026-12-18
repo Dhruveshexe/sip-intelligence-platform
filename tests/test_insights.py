@@ -81,3 +81,19 @@ class TestInsightsEdgeCases(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDiagnosis(unittest.TestCase):
+    def test_starter_diagnosis(self):
+        from src.insights import diagnosis
+        d = diagnosis(add_metrics(load_sip_monthly()))
+        self.assertEqual(d["badge_level"], "warning")
+        self.assertIn("Oct 2026, Nov 2026", d["badge"])
+        self.assertIn("25.3% drop in new registrations", d["headline"])
+        self.assertIn("Rs 3,223.25 to Rs 3,199.70", d["paragraph"])
+        self.assertIn("VERIFY", d["source_line"])
+
+    def test_empty_diagnosis(self):
+        from src.insights import diagnosis
+        d = diagnosis(pd.DataFrame())
+        self.assertEqual(d["badge"], "Data not available")
