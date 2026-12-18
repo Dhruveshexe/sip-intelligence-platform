@@ -45,7 +45,7 @@ SECTION_FONT = Font(color=ACCENT, bold=True, size=12)
 LIMITS = [
     "Public data only. Every number comes from files in the data folder.",
     "SIP counts are plans, not unique investors. One investor can hold many SIPs.",
-    "Media-report numbers need verification. Rows marked VERIFY must be checked on amfiindia.com.",
+    "Every number is only as good as its source. Loaded rows were verified against AMFI; check any new row on amfiindia.com before using it.",
     "No access to company internal data. CRM ideas are assumptions to be tested.",
     "No confident claims about why investors stop SIPs. Possible reasons are labelled as possible reasons to test.",
     "Not an official product of any AMC. Built from public data only.",
@@ -265,6 +265,6 @@ def build_summary_text(data, sip, findings) -> str:
     lines.append("")
     lines.append("HOW TO USE THIS PROJECT")
     lines.append("Run: pip install -r requirements.txt, then streamlit run app.py")
-    lines.append("Verify every VERIFY row on amfiindia.com before using "
+    lines.append("Check any new data row on amfiindia.com before using "
                  "this summary.")
     return "\n".join(lines) + "\n"

@@ -928,9 +928,10 @@ def page_data_quality(data, sip, findings):
           from public sources and placed in the `data` folder.
         - **SIP counts are plans, not unique investors.** One investor can
           hold many SIPs, so account counts must not be read as people.
-        - **Media-report numbers need verification.** Starter rows marked
-          VERIFY came from news reports of AMFI data and must be checked
-          on amfiindia.com before presenting or deploying this.
+        - **Every number is only as good as its source.** The loaded
+          Aug–Nov 2026 rows were verified against AMFI's SIP page and
+          monthly notes; check any new row on amfiindia.com the same
+          way before presenting it.
         - **No access to company internal data.** This project has not seen
           any AMC's CRM or internal sales data. CRM ideas are
           assumptions to be tested, not descriptions of their systems.
