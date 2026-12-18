@@ -21,14 +21,14 @@ class TestChartComponent(unittest.TestCase):
         self.assertAlmostEqual(nov["closed"], 50.87)
         self.assertAlmostEqual(nov["ratio"], 102.52, places=2)
         self.assertAlmostEqual(nov["contribution"], 31965)
-        self.assertAlmostEqual(nov["avg"], 3199.70, places=2)
+        self.assertAlmostEqual(nov["avg"], 3199.96, places=2)
 
-    def test_missing_avg_stays_null(self):
+    def test_avg_present_for_all_verified_months(self):
         sep = self.data["months"][1]
-        self.assertIsNone(sep["avg"])
+        self.assertAlmostEqual(sep["avg"], 3228.11, places=2)
 
     def test_source_carried(self):
-        self.assertIn("VERIFY", self.data["sourceName"])
+        self.assertIn("AMFI Monthly Note November 2026", self.data["sourceName"])
         self.assertEqual(self.data["dateChecked"], "2026-12-19")
 
     def test_html_contains_real_data_and_no_mock_numbers(self):
@@ -44,3 +44,33 @@ class TestChartComponent(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAggregationViews(unittest.TestCase):
+    def setUp(self):
+        self.data = build_chart_data(add_metrics(load_sip_monthly()))
+
+    def test_quarterly_sums_and_ratio(self):
+        q = self.data["views"]["quarterly"]
+        self.assertEqual([x["label"] for x in q], ["Q3 2026", "Q4 2026"])
+        self.assertAlmostEqual(q[0]["new"], 129.66)       # Aug + Sep
+        self.assertAlmostEqual(q[0]["closed"], 103.50)
+        self.assertAlmostEqual(q[0]["ratio"], 79.82, places=2)
+        self.assertAlmostEqual(q[1]["new"], 100.30)       # Oct + Nov
+        self.assertAlmostEqual(q[1]["ratio"], 109.66, places=2)
+        self.assertEqual(q[0]["monthsIncluded"], 2)
+
+    def test_yearly_weighted_average(self):
+        y = self.data["views"]["yearly"][0]
+        self.assertEqual(y["label"], "2026")
+        self.assertAlmostEqual(y["new"], 229.96)
+        # Weighted by contributing accounts over all 4 verified months.
+        self.assertAlmostEqual(y["avg"], 3217.13, places=2)
+        self.assertEqual(y["avgMonths"], 4)
+        self.assertEqual(y["monthsIncluded"], 4)
+
+    def test_views_present_in_html(self):
+        html = render_chart_html(self.data)
+        self.assertIn("Quarterly", html)
+        self.assertIn("Show Values", html)
+        self.assertIn("Q3 2026", html)

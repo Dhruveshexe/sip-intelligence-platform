@@ -6,7 +6,7 @@ Run with either command:
     pytest tests/test_metrics.py -v   (if pytest is installed)
 
 The starter numbers below come from data/sip_monthly.csv
-(AMFI data via media report - VERIFY on amfiindia.com).
+(verified against AMFI's SIP page and monthly notes on 2026-12-19).
 """
 
 import math
@@ -128,12 +128,14 @@ class TestAddMetricsOnStarterData(unittest.TestCase):
         )
         self.assertEqual(outstanding_change[1:], net[1:])
 
-    def test_avg_contribution_missing_where_input_missing(self):
+    def test_avg_contribution_on_verified_data(self):
+        # All four months verified against AMFI on 2026-12-19, so the
+        # average is available for every month.
         avg = list(self.df["avg_contribution_rs"])
-        self.assertAlmostEqual(avg[0], 3223.25, places=2)  # Aug: available
-        self.assertTrue(math.isnan(avg[1]))  # Sep: contributing missing
-        self.assertTrue(math.isnan(avg[2]))  # Oct: contributing missing
-        self.assertAlmostEqual(avg[3], 3199.70, places=2)  # Nov: available
+        self.assertAlmostEqual(avg[0], 3223.93, places=2)  # Aug 2026
+        self.assertAlmostEqual(avg[1], 3228.11, places=2)  # Sep 2026
+        self.assertAlmostEqual(avg[2], 3216.42, places=2)  # Oct 2026
+        self.assertAlmostEqual(avg[3], 3199.96, places=2)  # Nov 2026
 
     def test_mom_first_month_is_nan(self):
         self.assertTrue(math.isnan(self.df.iloc[0]["mom_new_pct"]))

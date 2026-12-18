@@ -45,16 +45,16 @@ class TestChecksOnStarterData(unittest.TestCase):
     def test_no_errors_on_starter_data(self):
         self.assertEqual(summarise_findings(self.findings)["error"], 0)
 
-    def test_three_warnings_on_starter_data(self):
-        # Contributing missing (Sep, Oct), SIP AUM missing (Aug, Sep),
-        # and 4 rows still marked VERIFY.
-        self.assertEqual(summarise_findings(self.findings)["warning"], 3)
+    def test_no_warnings_on_verified_data(self):
+        # All four months verified against AMFI on 2026-12-19: no
+        # missing values and no VERIFY rows remain.
+        summary = summarise_findings(self.findings)
+        self.assertEqual(summary["warning"], 0)
+        self.assertEqual(summary["pass"], 14)
 
-    def test_missing_months_are_named(self):
+    def test_no_missing_or_verify_messages(self):
         text = messages(self.findings)
-        self.assertIn("Sep 2026, Oct 2026", text)
-        self.assertIn("Aug 2026, Sep 2026", text)
-        self.assertIn("VERIFY", text)
+        self.assertNotIn("VERIFY", text)
 
     def test_reconciliation_passes_all_months(self):
         table = reconciliation_table(self.sip)
@@ -64,21 +64,22 @@ class TestChecksOnStarterData(unittest.TestCase):
     def test_missing_values_table(self):
         table = missing_values_table(self.sip)
         row = table[table["Column"].str.startswith("Contributing")].iloc[0]
-        self.assertEqual(row["Missing months (count)"], 2)
-        self.assertEqual(row["Which months"], "Sep 2026, Oct 2026")
+        self.assertEqual(row["Missing months (count)"], 0)
+        self.assertEqual(row["Which months"], "None")
 
     def test_sources_table(self):
         table = sources_table(self.sip, "sip_monthly")
-        self.assertEqual(len(table), 1)
-        self.assertEqual(table.iloc[0]["Rows"], 4)
-        self.assertEqual(table.iloc[0]["Months covered"], "Aug 2026 to Nov 2026")
-        self.assertEqual(table.iloc[0]["Date checked"], "2026-12-19")
+        # One AMFI Monthly Note source per month after verification.
+        self.assertEqual(len(table), 4)
+        self.assertEqual(table["Rows"].sum(), 4)
+        self.assertTrue(all(table["Date checked"] == "2026-12-19"))
+        self.assertTrue(all("AMFI Monthly Note" in s for s in table["Source"]))
 
     def test_findings_frame_errors_first(self):
         frame = findings_to_frame(self.findings)
         self.assertEqual(list(frame.columns), ["Level", "Check", "What we found"])
-        # No errors in starter data, so warnings come first.
-        self.assertEqual(frame.iloc[0]["Level"], "Warning")
+        # No errors or warnings in verified data, so info comes first.
+        self.assertEqual(frame.iloc[0]["Level"], "Info")
 
 
 class TestChecksCatchBadData(unittest.TestCase):

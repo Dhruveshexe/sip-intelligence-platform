@@ -30,7 +30,7 @@ class TestFindingsAndRecommendations(unittest.TestCase):
         text = " ".join(self.findings)
         for needle in ["116.65%", "102.52%", "50.87 lakh", "49.62 lakh",
                        "-25.3%", "-19.9%", "-14.0%", "-1.0%",
-                       "Rs 3,223.25", "Rs 3,199.70", "about 80 lakh"]:
+                       "Rs 3,223.93", "Rs 3,199.96", "about 80 lakh"]:
             self.assertIn(needle, text)
 
     def test_recommendations_are_testable_actions(self):
@@ -68,15 +68,16 @@ class TestExcelExport(unittest.TestCase):
         nov = frame[frame["Month"] == "Nov 2026"].iloc[0]
         self.assertAlmostEqual(nov["Stoppage ratio (%)"], 102.52, places=2)
         self.assertAlmostEqual(
-            nov["Avg contribution per account (Rs)"], 3199.70, places=2)
+            nov["Avg contribution per account (Rs)"], 3199.96, places=2)
         sep = frame[frame["Month"] == "Sep 2026"].iloc[0]
-        self.assertTrue(pd.isna(sep["Avg contribution per account (Rs)"]))
+        self.assertAlmostEqual(
+            sep["Avg contribution per account (Rs)"], 3228.11, places=2)
 
     def test_sources_sheet(self):
         frame = pd.read_excel(io.BytesIO(self.blob), sheet_name="Sources")
-        self.assertEqual(len(frame), 1)
-        self.assertIn("VERIFY", frame.iloc[0]["Source"])
-        self.assertEqual(frame.iloc[0]["Date checked"], "2026-12-19")
+        self.assertEqual(len(frame), 4)
+        self.assertTrue(all("AMFI Monthly Note" in s for s in frame["Source"]))
+        self.assertTrue(all(frame["Date checked"] == "2026-12-19"))
 
     def test_empty_amc_sheets_have_note(self):
         for sheet in ["AMC_AUM", "AMC_Flows"]:
@@ -113,7 +114,8 @@ class TestTextSummary(unittest.TestCase):
     def test_key_numbers_present(self):
         self.assertIn("Nov 2026: new 49.62 lakh", self.text)
         self.assertIn("stoppage 102.52%", self.text)
-        self.assertIn("Data not available", self.text)
+        self.assertIn("Rs 3,199.96", self.text)
+        self.assertIn("Warnings: 0", self.text)
 
 
 if __name__ == "__main__":

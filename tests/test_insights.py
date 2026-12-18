@@ -39,12 +39,11 @@ class TestInsightsOnStarterData(unittest.TestCase):
         self.assertIn("Rs 31,965 crore", self.sentences[1])
         self.assertIn("fell by 1.25 lakh", self.sentences[1])
 
-    def test_average_sentence_states_missing_months(self):
-        self.assertIn("Rs 3,223.25", self.sentences[2])
-        self.assertIn("Rs 3,199.70", self.sentences[2])
-        self.assertIn("Data not available", self.sentences[2])
-        self.assertIn("Sep 2026", self.sentences[2])
-        self.assertIn("Oct 2026", self.sentences[2])
+    def test_average_sentence_values(self):
+        # Verified AMFI data: average available for all four months.
+        self.assertIn("Rs 3,223.93", self.sentences[2])
+        self.assertIn("Rs 3,199.96", self.sentences[2])
+        self.assertIn("-0.7%", self.sentences[2])
 
     def test_no_causal_claims(self):
         lowered = self.text.lower()
@@ -90,8 +89,9 @@ class TestDiagnosis(unittest.TestCase):
         self.assertEqual(d["badge_level"], "warning")
         self.assertIn("Oct 2026, Nov 2026", d["badge"])
         self.assertIn("25.3% drop in new registrations", d["headline"])
-        self.assertIn("Rs 3,223.25 to Rs 3,199.70", d["paragraph"])
-        self.assertIn("VERIFY", d["source_line"])
+        self.assertIn("Rs 3,223.93 to Rs 3,199.96", d["paragraph"])
+        self.assertIn("AMFI Monthly Note November 2026", d["source_line"])
+        self.assertNotIn("VERIFY", d["source_line"])
 
     def test_empty_diagnosis(self):
         from src.insights import diagnosis

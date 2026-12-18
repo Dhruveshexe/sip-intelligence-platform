@@ -16,10 +16,8 @@ Run with:  streamlit run app.py
 """
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
-from plotly.subplots import make_subplots
 
 from src.checks import (
     RECONCILIATION_TOLERANCE_LAKH,
@@ -32,6 +30,12 @@ from src.checks import (
 )
 from src.export import build_excel_bytes, build_summary_text
 from src.chart_component import build_chart_data, render_chart_html
+from src.peer_chart_component import (
+    build_peer_flows_data,
+    build_peer_line_data,
+    render_peer_flows_html,
+    render_peer_line_html,
+)
 from src.insights import (
     MAIN_QUESTION,
     diagnosis,
@@ -195,26 +199,6 @@ def style_findings(frame: pd.DataFrame):
         return frame
 
 
-def _chart_layout(fig, title, height=420):
-    """Shared SIP Checkup chart layout: mint plot area, green titles."""
-    fig.update_layout(
-        title=dict(text=title,
-                   font=dict(color=TEXT, size=15,
-                             family="Space Grotesk, sans-serif")),
-        plot_bgcolor=SURFACE_LOW,
-        paper_bgcolor="white",
-        font=dict(color=MUTED, size=12,
-                  family="Commissioner, sans-serif"),
-        height=height,
-        margin=dict(l=60, r=60, t=60, b=60),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        hovermode="x unified",
-    )
-    fig.update_xaxes(showgrid=False, linecolor=OUTLINE)
-    fig.update_yaxes(gridcolor="#DEE4E2", linecolor=OUTLINE)
-    return fig
-
-
 def _delta_pct(value):
     """Metric delta text for a % change, or None if unavailable."""
     if value is None or pd.isna(value):
@@ -340,10 +324,11 @@ def page_sip_health(sip):
                 height=700, scrolling=False)
             st.caption(
                 "Interactive chart: switch between New vs. Closed, "
-                "Contribution and Avg. Ticket, change the timeframe, "
-                "click legend items to isolate a series, and hover a "
-                "month for its breakdown. Every value comes from the "
-                "loaded file; missing months show no bar.")
+                "Contribution and Avg. Ticket; view the data Monthly, "
+                "Quarterly or Yearly (aggregated from loaded months "
+                "only); click legend items to isolate a series; and "
+                "hover a period for its breakdown. Every value comes "
+                "from the loaded file; missing data shows no bar.")
 
         with kpi_col:
             points = latest["mom_stoppage_pct_points"]
@@ -512,18 +497,16 @@ def page_sip_health(sip):
 PEER_COLOURS = [ACCENT, SECONDARY, SUCCESS, GREY_BAR, "#B45309"]
 
 
-def _line_chart(wide, amcs, title, y_title):
-    """One line per AMC from a wide month table."""
-    fig = go.Figure()
-    for i, amc in enumerate(amcs):
-        fig.add_trace(go.Scatter(
-            x=wide["month_label"], y=wide[amc], name=amc,
-            mode="lines+markers",
-            line=dict(color=PEER_COLOURS[i % len(PEER_COLOURS)], width=3),
-            marker=dict(size=7), connectgaps=False))
-    fig.update_yaxes(title_text=y_title)
-    fig.update_xaxes(title_text="Month")
-    return _chart_layout(fig, title)
+def _amc_source_line(frame):
+    """Source line for peer charts, from the latest file row."""
+    if frame is None or frame.empty:
+        return ""
+    latest = frame.sort_values("month").iloc[-1]
+    name = str(latest.get("source_name", "") or "").strip()
+    date = str(latest.get("date_checked", "") or "").strip()
+    if not name:
+        return ""
+    return f"Source: {name}" + (f" · Checked {date}" if date else "")
 
 
 def _peer_download_steps():
@@ -648,44 +631,33 @@ def page_peer_amc(data):
     else:
         category = None
 
-    # ---- AUM trend -------------------------------------------------------
-    st.subheader("AUM trend (last 12 periods in your file)")
+    # ---- AUM trend + market share (interactive line chart) -----------------
+    st.subheader("AUM trend and market share (last 12 periods in your file)")
     if aum.empty or category is None:
         st.info("Data not available. Add rows to data/amc_aum.csv.")
     else:
         trend = aum_trend_table(aum, selected, category)
+        share, basis = market_share_table(aum, selected, category)
         if trend.empty:
             st.info(
                 "Data not available for the selected AMCs and category. "
                 "Check that amc_name and category match the file exactly.")
         else:
-            st.plotly_chart(
-                _line_chart(trend, selected,
-                            f"AUM trend — {category}",
-                            "AUM (Rs crore)"),
-                width="stretch")
+            components.html(
+                render_peer_line_html(build_peer_line_data(
+                    trend, share, selected, category, basis,
+                    source_line=_amc_source_line(aum))),
+                height=700, scrolling=False)
             st.caption(
-                "How this is calculated: each point is the aum_cr value "
-                "from your file for that AMC, month and category. "
-                "Gaps mean Data not available for that month.")
+                "Interactive chart: switch between AUM Trend and "
+                "Market Share, click an AMC in the legend to isolate "
+                "it, and hover a month to compare all shown AMCs. "
+                "Each AUM point is the aum_cr value from your file "
+                "for that AMC, month and category; gaps mean Data "
+                "not available for that month.")
+            st.caption(basis)
             st.dataframe(trend.drop(columns=["month"]), width="stretch",
                          hide_index=True)
-
-    # ---- Market share ------------------------------------------------------
-    st.subheader("Market share trend")
-    if aum.empty or category is None:
-        st.info("Data not available. Market share needs data/amc_aum.csv.")
-    else:
-        share, basis = market_share_table(aum, selected, category)
-        if share.empty:
-            st.info("Data not available for the selected AMCs and category.")
-        else:
-            st.plotly_chart(
-                _line_chart(share, selected,
-                            f"Market share trend — {category}",
-                            "Share (%)"),
-                width="stretch")
-            st.caption(basis)
 
     # ---- Net flows by category ---------------------------------------------
     st.subheader("Net flows by category")
@@ -709,18 +681,14 @@ def page_peer_amc(data):
             latest_month = flows["month"].max()
             latest_label = pd.Timestamp(latest_month).strftime("%b %Y")
             by_cat = flows_by_category_table(flows, flow_amcs)
-            fig = go.Figure()
-            for i, amc in enumerate(flow_amcs):
-                fig.add_trace(go.Bar(
-                    x=by_cat["category"], y=by_cat[amc], name=amc,
-                    marker_color=PEER_COLOURS[i % len(PEER_COLOURS)]))
-            fig.update_layout(barmode="group")
-            fig.update_yaxes(title_text="Net flow (Rs crore)")
-            fig.update_xaxes(title_text="Category")
-            st.plotly_chart(
-                _chart_layout(fig, f"Net flows by category — {latest_label}"),
-                width="stretch")
+            components.html(
+                render_peer_flows_html(build_peer_flows_data(
+                    by_cat, flow_amcs, latest_label,
+                    source_line=_amc_source_line(flows))),
+                height=660, scrolling=False)
             st.caption(
+                "Interactive chart: click an AMC in the legend to "
+                "isolate it, and hover a category for its breakdown. "
                 "How this is calculated: each bar is the net_flow_cr "
                 "value from your file. Negative bars are net outflows. "
                 "Net flow = money in minus money out, as reported by "

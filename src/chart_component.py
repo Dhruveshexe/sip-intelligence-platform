@@ -24,21 +24,88 @@ def _num_or_none(value):
     return float(value)
 
 
+def _period_row(label, short, rows):
+    """Aggregate loaded month rows into one chart period.
+
+    Sums use only months present in the file. The stoppage ratio is
+    recomputed from the summed closures and new SIPs. The average
+    ticket is weighted by contributing accounts over the months
+    that have both contribution and contributing-accounts data.
+    Nothing is estimated for months that are not loaded.
+    """
+    def total(key):
+        vals = [r[key] for r in rows if r[key] is not None]
+        return float(sum(vals)) if vals else None
+
+    new = total("new")
+    closed = total("closed")
+    ratio = (closed / new * 100) if new and closed is not None else None
+    net = (new - closed) if new is not None and closed is not None else None
+    avg_rows = [r for r in rows
+                if r["contribution"] is not None
+                and r["contributing"] is not None]
+    if avg_rows:
+        avg = (sum(r["contribution"] for r in avg_rows) * 100
+               / sum(r["contributing"] for r in avg_rows))
+    else:
+        avg = None
+    return {
+        "label": label,
+        "short": short,
+        "new": new,
+        "closed": closed,
+        "ratio": ratio,
+        "net": net,
+        "contribution": total("contribution"),
+        "avg": avg,
+        "momContribution": None,
+        "monthsIncluded": len(rows),
+        "avgMonths": len(avg_rows),
+    }
+
+
 def build_chart_data(sip: pd.DataFrame) -> dict:
-    """Chart-ready data dict from the metrics dataframe."""
+    """Chart-ready data with Monthly, Quarterly and Yearly views."""
     months = []
     for _, row in sip.iterrows():
+        ts = pd.Timestamp(row["month"])
         months.append({
             "label": str(row["month_label"]),
             "short": str(row["month_label"])[:3],
+            "key": ts.strftime("%Y-%m"),
+            "year": int(ts.year),
+            "quarter": int((ts.month - 1) // 3 + 1),
             "new": _num_or_none(row["new_sip_lakh"]),
             "closed": _num_or_none(row["closed_or_matured_lakh"]),
             "ratio": _num_or_none(row["stoppage_ratio_pct"]),
             "net": _num_or_none(row["net_sip_added_lakh"]),
             "contribution": _num_or_none(row["sip_contribution_cr"]),
+            "contributing": _num_or_none(
+                row["contributing_accounts_lakh"]),
             "avg": _num_or_none(row["avg_contribution_rs"]),
             "momContribution": _num_or_none(row["mom_contribution_pct"]),
+            "monthsIncluded": 1,
+            "avgMonths": 1 if not pd.isna(
+                row["avg_contribution_rs"]) else 0,
         })
+
+    quarterly = []
+    seen_q = []
+    for m in months:
+        qk = (m["year"], m["quarter"])
+        if qk not in seen_q:
+            seen_q.append(qk)
+    for year, quarter in seen_q:
+        rows = [m for m in months
+                if m["year"] == year and m["quarter"] == quarter]
+        quarterly.append(_period_row(
+            f"Q{quarter} {year}", f"Q{quarter}", rows))
+
+    yearly = []
+    for year in sorted({m["year"] for m in months}):
+        rows = [m for m in months if m["year"] == year]
+        yearly.append(_period_row(str(year), str(year), rows))
+
     source_name = ""
     date_checked = ""
     if not sip.empty:
@@ -47,6 +114,11 @@ def build_chart_data(sip: pd.DataFrame) -> dict:
         date_checked = str(latest.get("date_checked", "") or "").strip()
     return {
         "months": months,
+        "views": {
+            "monthly": months,
+            "quarterly": quarterly,
+            "yearly": yearly,
+        },
         "sourceName": source_name,
         "dateChecked": date_checked,
     }
@@ -139,6 +211,24 @@ _TEMPLATE = r"""
   .swatch { width: 11px; height: 11px; border-radius: 3px; }
   .swatch-line { width: 16px; height: 3px; border-radius: 2px; }
   .hint { font-size: 12px; color: #6F7973; }
+  .switch-wrap { display: inline-flex; align-items: center; gap: 9px;
+    font-size: 13px; font-weight: 500; color: #3F4944; cursor: pointer;
+    user-select: none; background: none; border: none;
+    font-family: inherit; }
+  .switch-track { position: relative; display: inline-flex; height: 20px;
+    width: 36px; align-items: center; border-radius: 9999px;
+    background: #004532; transition: background 0.2s ease; }
+  .switch-thumb { display: inline-block; height: 14px; width: 14px;
+    border-radius: 9999px; background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    transition: transform 0.2s ease; transform: translateX(19px); }
+  .switch-wrap.off .switch-track { background: #BEC9C2; }
+  .switch-wrap.off .switch-thumb { transform: translateX(3px); }
+  .bar-value-label { transition: opacity 0.25s ease; }
+  .bar-highlight { transition: d 0.5s cubic-bezier(0.22,1,0.36,1),
+                   opacity 0.25s ease; }
+  .view-meta { font-size: 12px; color: #3F4944;
+    font-family: 'Space Mono', monospace; white-space: nowrap; }
   #chartWrapper { position: relative; width: 100%; height: 340px;
     user-select: none; }
   #chartSvg { width: 100%; height: 100%; overflow: visible; }
@@ -195,10 +285,13 @@ _TEMPLATE = r"""
         <button type="button" class="pill dataset-pill" data-dataset="contribution">Contribution</button>
         <button type="button" class="pill dataset-pill" data-dataset="avg">Avg. Ticket</button>
       </div>
-      <div class="pill-group" role="group" aria-label="Timeframe">
-        <button type="button" class="pill timeframe-pill" data-timeframe="4M">4M Focus</button>
-        <button type="button" class="pill timeframe-pill" data-timeframe="1Y">1Y</button>
-        <button type="button" class="pill timeframe-pill" data-timeframe="3Y">3Y</button>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div class="pill-group" role="tablist" aria-label="Period view">
+          <button type="button" class="pill view-pill" data-view="monthly">Monthly</button>
+          <button type="button" class="pill view-pill" data-view="quarterly">Quarterly</button>
+          <button type="button" class="pill view-pill" data-view="yearly">Yearly</button>
+        </div>
+        <span class="view-meta" id="viewMeta"></span>
       </div>
     </div>
     <div class="kpi-row">
@@ -241,7 +334,14 @@ _TEMPLATE = r"""
           <span class="legend-name">Stoppage Ratio</span>
         </button>
       </div>
-      <span class="hint">Click legend to isolate &middot; Hover a month for breakdown</span>
+      <span style="display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <span class="hint">Click legend to isolate &middot; Hover a period for breakdown</span>
+        <button type="button" class="switch-wrap" id="showValuesToggle"
+                role="switch" aria-checked="true">
+          <span>Show Values</span>
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+        </button>
+      </span>
     </div>
     <div id="chartWrapper">
       <svg id="chartSvg" role="img" aria-label="Interactive SIP chart">
@@ -294,9 +394,9 @@ _TEMPLATE = r"""
     }
   };
 
-  var state = { dataset: "flows", timeframe: "4M",
+  var state = { dataset: "flows", view: "monthly",
                 showS1: true, showS2: true, showLine: true,
-                hovered: null };
+                showValues: true, hovered: null };
 
   var svg = document.getElementById("chartSvg");
   var gridLayer = document.getElementById("gridLayer");
@@ -331,8 +431,17 @@ _TEMPLATE = r"""
   }
 
   function viewMonths() {
-    var n = { "4M": 4, "1Y": 12, "3Y": 36 }[state.timeframe];
-    return MONTHS.slice(-n);
+    return (DATA.views && DATA.views[state.view]) || MONTHS;
+  }
+  function viewMetaText(view) {
+    if (!view.length) return "";
+    var range = view[0].label + " \u2013 " + view[view.length - 1].label;
+    if (state.view === "monthly") {
+      return range + " \u00b7 " + MONTHS.length + " months loaded";
+    }
+    var loaded = view.reduce(function (a, m) {
+      return a + (m.monthsIncluded || 1); }, 0);
+    return range + " \u00b7 from " + loaded + " loaded months";
   }
   function seriesValues(view, key) {
     return view.map(function (m) { return m[key]; });
@@ -362,6 +471,7 @@ _TEMPLATE = r"""
     $("legendBtn2").style.display = ds.grouped ? "" : "none";
     $("legendBtn3").style.display = ds.line ? "" : "none";
     $("footNote").textContent = ds.foot;
+    $("viewMeta").textContent = viewMetaText(view);
     var src = DATA.sourceName || "Data not available";
     $("footSource").textContent = "Source: " + src +
       (DATA.dateChecked ? " \u00b7 Checked " + DATA.dateChecked : "");
@@ -421,8 +531,10 @@ _TEMPLATE = r"""
       $("kpi2Sub").textContent = "first to latest";
       setBadge($("kpi2Badge"), chg !== null && Math.abs(chg) < 2 ? "Stable" : "Moved",
         chg !== null && Math.abs(chg) < 2 ? "badge-green" : "badge-orange");
+      var avgMonthsTotal = view.reduce(function (a, m) {
+        return a + (m.avgMonths || 0); }, 0);
       $("kpi3Label").textContent = "Months With Data";
-      $("kpi3Value").textContent = okAvgs.length + " of " + view.length;
+      $("kpi3Value").textContent = avgMonthsTotal + " of " + MONTHS.length;
       $("kpi3Sub").textContent = "contributing accounts known";
       setBadge($("kpi3Badge"), okAvgs.length === view.length ? "Complete" : "Gaps shown",
         okAvgs.length === view.length ? "badge-green" : "badge-orange");
@@ -548,7 +660,16 @@ _TEMPLATE = r"""
         height: plotH + 4, rx: 10, fill: "rgba(0,69,50,0.06)",
         opacity: "0", "class": "segment-highlight" }));
 
-      function addBar(x, v, grad) {
+      function topEdgePath(x, y, w, h, r) {
+        if (h <= 2) return "M " + x + " " + y + " L " + (x + w) + " " + y;
+        var rad = Math.min(r, w / 2, h), inset = 0.75;
+        return ["M " + (x + inset) + " " + (y + rad),
+                "Q " + (x + inset) + " " + (y + inset) + " " + (x + rad) + " " + (y + inset),
+                "L " + (x + w - rad) + " " + (y + inset),
+                "Q " + (x + w - inset) + " " + (y + inset) + " " + (x + w - inset) + " " + (y + rad)
+               ].join(" ");
+      }
+      function addBar(x, v, grad, labelText) {
         if (v === null || v === undefined) return;
         var h = (v / yMax) * plotH;
         var target = roundedTopBarPath(x, baselineY - h, barW, h, radius);
@@ -556,19 +677,47 @@ _TEMPLATE = r"""
           ? roundedTopBarPath(x, baselineY, barW, 0, radius) : target;
         var bar = el("path", { d: start, fill: grad, "class": "bar-path" });
         g.appendChild(bar);
-        if (animate) pending.push({ el: bar, d: target });
+        var hlTarget = topEdgePath(x, baselineY - h, barW, h, radius);
+        var hlStart = animate
+          ? topEdgePath(x, baselineY, barW, 0, radius) : hlTarget;
+        var hl = el("path", { d: hlStart, fill: "none",
+          stroke: "rgba(255,255,255,0.35)", "stroke-width": 1.25,
+          "class": "bar-highlight" });
+        g.appendChild(hl);
+        if (animate) {
+          pending.push({ el: bar, d: target });
+          pending.push({ el: hl, d: hlTarget });
+        }
+        if (state.showValues && labelText) {
+          var vl = el("text", { x: x + barW / 2, y: baselineY - h - 7,
+            "text-anchor": "middle", fill: "#171D1C",
+            "font-size": narrow ? "9" : "10.5", "font-weight": "600",
+            "font-family": "Space Mono, monospace",
+            "class": "bar-value-label" });
+          vl.textContent = labelText;
+          g.appendChild(vl);
+        }
       }
       var bar1X = bothVisible ? cx - innerGap / 2 - barW : cx - barW / 2;
       var bar2X = bothVisible ? cx + innerGap / 2 : cx - barW / 2;
-      if (state.showS1) addBar(bar1X, m[key1], "url(#gradNew)");
-      if (ds.grouped && state.showS2) addBar(bar2X, m.closed, "url(#gradClosed)");
+      if (state.showS1) addBar(bar1X, m[key1], "url(#gradNew)",
+        m[key1] === null || m[key1] === undefined ? "" : fmtCompact(m[key1], kind));
+      if (ds.grouped && state.showS2) addBar(bar2X, m.closed, "url(#gradClosed)",
+        m.closed === null || m.closed === undefined ? "" : fmtCompact(m.closed, kind));
 
       if (state.dataset === "avg" && (m.avg === null || m.avg === undefined)) {
-        var na = el("text", { x: cx, y: baselineY - 8,
-          "text-anchor": "middle", fill: "#6F7973", "font-size": "9",
-          "font-family": "Space Mono, monospace" });
-        na.textContent = "no data";
+        var pillW = Math.min(Math.max(92, segmentW * 0.8), 150);
+        g.appendChild(el("rect", { x: cx - pillW / 2, y: baselineY - 42,
+          width: pillW, height: 24, rx: 12, fill: "rgba(0,69,50,0.03)",
+          stroke: "#BEC9C2", "stroke-width": 1,
+          "stroke-dasharray": "3 3" }));
+        var na = el("text", { x: cx, y: baselineY - 26,
+          "text-anchor": "middle", fill: "#3F4944", "font-size": "10",
+          "font-weight": "500", "font-family": "Commissioner, sans-serif" });
+        na.textContent = "No data loaded";
         g.appendChild(na);
+        g.appendChild(el("rect", { x: cx - barW / 2, y: baselineY - 3,
+          width: barW, height: 3, rx: 1.5, fill: "rgba(111,121,115,0.4)" }));
       }
 
       g.appendChild(el("rect", { x: segX, y: pad.top,
@@ -640,9 +789,17 @@ _TEMPLATE = r"""
       var hl = g.querySelector(".segment-highlight");
       if (hl) hl.setAttribute("opacity", active ? "1" : "0");
     });
+    var periodTag = state.view === "monthly" ? "Monthly"
+      : state.view === "quarterly" ? "Quarterly" : "Yearly";
     var html = '<div class="tip-head"><span class="tip-month">' +
-      m.label + '</span><span class="tip-period">' + state.timeframe +
+      m.label + '</span><span class="tip-period">' + periodTag +
       "</span></div>";
+    if (state.view !== "monthly") {
+      html += '<div style="color:#6F7973;margin-bottom:6px">From ' +
+        (m.monthsIncluded || 1) + " loaded month" +
+        ((m.monthsIncluded || 1) === 1 ? "" : "s") +
+        " in this period</div>";
+    }
     if (state.dataset === "flows") {
       if (state.showS1) html += tipRow("#004532", "New SIPs", fmt(m.new, 2) + (m.new !== null ? " L" : ""));
       if (state.showS2) html += tipRow("#6F7973", "Closed SIPs", fmt(m.closed, 2) + (m.closed !== null ? " L" : ""));
@@ -658,14 +815,19 @@ _TEMPLATE = r"""
       html += tipRow("#004532", "Contribution",
         m.contribution === null || m.contribution === undefined
           ? "Data not available" : "\u20B9" + fmt(m.contribution, 0) + " Cr");
-      html += '<div class="tip-diff"><span style="color:#3F4944">vs last month</span>' +
-        '<span class="tip-val">' + signed(m.momContribution, 1) + "</span></div>";
+      if (state.view === "monthly") {
+        html += '<div class="tip-diff"><span style="color:#3F4944">vs last month</span>' +
+          '<span class="tip-val">' + signed(m.momContribution, 1) + "</span></div>";
+      }
     } else {
       html += tipRow("#004532", "Avg. Amount",
         m.avg === null || m.avg === undefined
           ? "Data not available" : "\u20B9" + fmt(m.avg, 2));
       if (m.avg === null || m.avg === undefined) {
-        html += '<div class="tip-diff"><span style="color:#3F4944">Contributing accounts not in file for this month</span></div>';
+        html += '<div class="tip-diff"><span style="color:#3F4944">Contributing accounts not in file for this period</span></div>';
+      } else if (state.view !== "monthly") {
+        html += '<div class="tip-diff"><span style="color:#3F4944">Weighted by contributing accounts (' +
+          (m.avgMonths || 0) + " months with data)</span></div>";
       }
     }
     tooltip.innerHTML = html;
@@ -692,9 +854,12 @@ _TEMPLATE = r"""
     document.querySelectorAll(".dataset-pill").forEach(function (b) {
       b.classList.toggle("active", b.dataset.dataset === state.dataset);
     });
-    document.querySelectorAll(".timeframe-pill").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.timeframe === state.timeframe);
+    document.querySelectorAll(".view-pill").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.view === state.view);
     });
+    var sw = $("showValuesToggle");
+    sw.classList.toggle("off", !state.showValues);
+    sw.setAttribute("aria-checked", state.showValues);
     $("legendBtn1").classList.toggle("off", !state.showS1);
     $("legendBtn2").classList.toggle("off", !state.showS2);
     $("legendBtn3").classList.toggle("off", !state.showLine);
@@ -716,12 +881,16 @@ _TEMPLATE = r"""
       refresh(true);
     });
   });
-  document.querySelectorAll(".timeframe-pill").forEach(function (b) {
+  document.querySelectorAll(".view-pill").forEach(function (b) {
     b.addEventListener("click", function () {
-      if (state.timeframe === b.dataset.timeframe) return;
-      state.timeframe = b.dataset.timeframe;
+      if (state.view === b.dataset.view) return;
+      state.view = b.dataset.view;
       refresh(true);
     });
+  });
+  $("showValuesToggle").addEventListener("click", function () {
+    state.showValues = !state.showValues;
+    refresh(false);
   });
   $("legendBtn1").addEventListener("click", function () {
     if (state.showS1 && !state.showS2) return;

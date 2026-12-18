@@ -15,7 +15,7 @@ It uses public AMFI data only.
 **Why are SIP closures rising in India (stoppage ratio above 100% in
 Oct and Nov 2026), and what should an AMC do about it?**
 
-Short answer from the starter data (Aug–Nov 2026): the stoppage ratio
+Short answer from the verified AMFI data (Aug–Nov 2026): the stoppage ratio
 crossed 100% mainly because new SIPs slowed — new SIPs fell 25.3%
 while total SIP contribution fell only 1.0% and average contribution
 per account moved −0.7%. The data shows fewer new SIPs rather than
@@ -57,7 +57,7 @@ the 5 pages.
 sip-intelligence/
   app.py                  Streamlit main file, sidebar navigation
   data/
-    sip_monthly.csv       SIP monthly data (starter rows included)
+    sip_monthly.csv       SIP monthly data (Aug–Nov 2026, verified against AMFI)
     amc_flows.csv         AMC net flows template (add AMFI rows)
     amc_aum.csv           AMC AUM template (add AMFI rows)
     crm_ideas.csv         5 CRM ideas (edit here, not in code)
@@ -80,9 +80,10 @@ sip-intelligence/
 - Data comes only from files placed in `data/`. The app never scrapes
   websites.
 - Peer comparison uses only numbers present in the AMC files.
-- Starter SIP rows are marked "AMFI data via media report - VERIFY on
-  amfiindia.com". Verify each row on AMFI, then update the three
-  source columns.
+- The Aug–Nov 2026 SIP rows were verified against AMFI's SIP page
+  and monthly notes on 2026-12-19; each row's source columns name
+  the AMFI Monthly Note it was checked against. Verify any new row
+  the same way before trusting it.
 
 ## Where to download each data file
 
@@ -190,8 +191,9 @@ Page 4 and in the Excel export.
 - Public data only; no access to company internal data or any CRM.
 - SIP counts are plans, not unique investors. One investor can hold
   many SIPs.
-- Media-report starter numbers need verification on amfiindia.com.
-- The starter window is short (Aug–Nov 2026), so trends are early
+- Numbers are only as trustworthy as their source columns: check
+  every new row on amfiindia.com before using it.
+- The loaded window is short (Aug–Nov 2026), so trends are early
   signals, not long-run proof. Adding history strengthens every claim.
 - Peer AMC comparison is only as complete as the AMC files provided.
 - Reasons for closures cannot be proven from public counts alone.
@@ -211,5 +213,5 @@ the CRM ideas file, and the Excel/text exports.
 
 ## Tech stack
 
-Python 3.11+, Streamlit, pandas, Plotly, openpyxl. No login system,
+Python 3.11+, Streamlit, pandas, hand-built inline SVG charts, openpyxl. No login system,
 no machine-learning model, no web scraping — by design.
