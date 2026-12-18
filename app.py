@@ -124,7 +124,7 @@ st.markdown(
     .kpi-value { font-family: 'Space Mono', monospace; font-weight: 700; font-size: 28px; letter-spacing: -0.3px; }
     .kpi-delta { font-family: 'Commissioner', sans-serif; font-weight: 600; font-size: 12px; white-space: nowrap; }
     .kpi-desc { font-size: 12px; line-height: 17px; color: #3F4944; margin: 0 0 8px 0; }
-    .kpi-foot { border-top: 1px solid #BEC9C2; padding-top: 6px; font-family: 'Space Mono', monospace; font-size: 12px; color: #3F4944; }
+    .kpi-foot { border-top: 1px solid #BEC9C2; padding-top: 6px; font-family: 'Space Mono', monospace; font-size: 11px; color: #3F4944; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rs { font-family: 'Commissioner', sans-serif; }
     .c-orange { color: #9B4500; } .c-green { color: #004532; } .c-dark { color: #171D1C; } .c-muted { color: #3F4944; }
     /* Legend */
@@ -320,11 +320,13 @@ def _source_short(row):
     """Short source line for a KPI card footer."""
     name = str(row.get("source_name", "") or "").strip()
     if "VERIFY" in name.upper():
-        name = "AMFI data · verification pending"
+        name = "AMFI · verification pending"
     elif not name:
         name = "Data not available"
-    date = str(row.get("date_checked", "") or "").strip()
-    return f"{name} · {date}" if date else name
+    date = pd.to_datetime(row.get("date_checked"), errors="coerce")
+    if pd.notna(date):
+        return f"{name} · {date.strftime('%d %b %Y')}"
+    return name
 
 
 def _ledger_html(sip):
