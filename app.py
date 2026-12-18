@@ -18,6 +18,7 @@ Run with:  streamlit run app.py
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from plotly.subplots import make_subplots
 
 from src.checks import (
@@ -30,6 +31,7 @@ from src.checks import (
     summarise_findings,
 )
 from src.export import build_excel_bytes, build_summary_text
+from src.chart_component import build_chart_data, render_chart_html
 from src.insights import (
     MAIN_QUESTION,
     diagnosis,
@@ -213,87 +215,6 @@ def _chart_layout(fig, title, height=420):
     return fig
 
 
-def chart_new_vs_closed(sip):
-    """Chart 1: new vs closed SIPs (bars) with stoppage ratio (line)."""
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(
-        go.Bar(x=sip["month_label"], y=sip["new_sip_lakh"],
-               name="New SIPs (Lakh)", marker_color=ACCENT,
-               marker=dict(cornerradius=3),
-               text=[format_value(v) for v in sip["new_sip_lakh"]],
-               textposition="outside",
-               textfont=dict(family="Space Mono, monospace", size=10)),
-        secondary_y=False)
-    fig.add_trace(
-        go.Bar(x=sip["month_label"], y=sip["closed_or_matured_lakh"],
-               name="Closed SIPs (Lakh)", marker_color=GREY_BAR,
-               marker=dict(cornerradius=3),
-               text=[format_value(v) for v in sip["closed_or_matured_lakh"]],
-               textposition="outside",
-               textfont=dict(family="Space Mono, monospace", size=10)),
-        secondary_y=False)
-    fig.add_trace(
-        go.Scatter(x=sip["month_label"], y=sip["stoppage_ratio_pct"],
-                   name="Stoppage Ratio (%)", mode="lines+markers+text",
-                   line=dict(color=SECONDARY, width=2.5),
-                   marker=dict(color="white", size=9,
-                               line=dict(color=SECONDARY, width=2.5)),
-                   text=[(f"{v:.1f}%" if not pd.isna(v) else "")
-                         for v in sip["stoppage_ratio_pct"]],
-                   textposition="top center",
-                   textfont=dict(family="Space Mono, monospace", size=10,
-                                 color=SECONDARY),
-                   connectgaps=False),
-        secondary_y=True)
-    fig.add_hline(y=100, line_dash="dash", line_color=SECONDARY,
-                  annotation_text="100% Stoppage Threshold",
-                  annotation_position="top right", secondary_y=True)
-    fig.update_layout(barmode="group", showlegend=False)
-    fig.update_yaxes(title_text="SIP accounts (lakh)", secondary_y=False)
-    fig.update_yaxes(title_text="Stoppage ratio (%)", secondary_y=True,
-                     showgrid=False, range=[40, 140])
-    fig.update_xaxes(title_text="Month")
-    return _chart_layout(
-        fig, "New SIPs vs. Closed SIPs & Stoppage Ratio", height=380)
-
-
-def chart_contribution(sip):
-    """Chart 2: total SIP contribution by month."""
-    fig = go.Figure(
-        go.Bar(x=sip["month_label"], y=sip["sip_contribution_cr"],
-               name="SIP contribution", marker_color=ACCENT,
-               text=[format_value(v, decimals=0)
-                     for v in sip["sip_contribution_cr"]],
-               textposition="outside"))
-    fig.update_yaxes(title_text="SIP contribution (Rs crore)")
-    fig.update_xaxes(title_text="Month")
-    return _chart_layout(fig, "Total SIP contribution by month")
-
-
-def chart_avg_contribution(sip):
-    """Chart 3: average contribution per contributing account."""
-    fig = go.Figure(
-        go.Scatter(x=sip["month_label"], y=sip["avg_contribution_rs"],
-                   name="Average contribution (Rs)",
-                   mode="lines+markers",
-                   line=dict(color=ACCENT, width=2.5),
-                   marker=dict(color="white", size=9,
-                               line=dict(color=ACCENT, width=2.5)),
-                   connectgaps=False,
-                   text=[("Rs " + format_value(v))
-                         if not pd.isna(v) else "Data not available"
-                         for v in sip["avg_contribution_rs"]],
-                   hovertemplate="%{x}<br>%{text}<extra></extra>"))
-    fig.update_yaxes(title_text="Average contribution per account (Rs)")
-    fig.update_xaxes(title_text="Month")
-    valid = sip["avg_contribution_rs"].dropna()
-    if not valid.empty:
-        # Start the axis at zero so a small change is not exaggerated.
-        fig.update_yaxes(range=[0, float(valid.max()) * 1.15])
-    return _chart_layout(
-        fig, "Average contribution per contributing account by month")
-
-
 def _delta_pct(value):
     """Metric delta text for a % change, or None if unavailable."""
     if value is None or pd.isna(value):
@@ -414,65 +335,15 @@ def page_sip_health(sip):
         chart_col, kpi_col = st.columns([8, 4], gap="medium")
 
         with chart_col:
-            with st.container(key="chart_card"):
-                tcol, pcol = st.columns([3, 1.4])
-                with tcol:
-                    st.markdown(
-                        "<h3 style='margin:0'>New SIPs vs. Closed SIPs "
-                        "&amp; Stoppage Ratio</h3>"
-                        "<p style='font-size:12px;color:#3F4944;"
-                        "margin:2px 0 0 0'>Monthly account registrations "
-                        "vs. discontinuations (Lakh) and stoppage ratio "
-                        "(%)</p>",
-                        unsafe_allow_html=True)
-                with pcol:
-                    period = st.segmented_control(
-                        "Time horizon", ["4M Focus", "1Y", "3Y"],
-                        default="4M Focus", key="period_toggle",
-                        label_visibility="collapsed")
-                months_wanted = {"4M Focus": 4, "1Y": 12, "3Y": 36}[
-                    period or "4M Focus"]
-                view = sip.tail(months_wanted)
-                range_note = (
-                    f"{view.iloc[0]['month_label']} – "
-                    f"{view.iloc[-1]['month_label']}")
-                if len(sip) < months_wanted:
-                    range_note += (
-                        f" · only {len(sip)} months loaded — add "
-                        "history for longer views")
-                st.markdown(
-                    f"""
-                    <div class="legend-row">
-                      <span class="legend-item">
-                        <span class="swatch" style="background:#004532">
-                        </span>New SIPs (Lakh)</span>
-                      <span class="legend-item">
-                        <span class="swatch" style="background:#6F7973">
-                        </span>Closed SIPs (Lakh)</span>
-                      <span class="legend-item" style="color:#9B4500">
-                        <span class="swatch-line"
-                              style="background:#9B4500"></span>
-                        Stoppage Ratio (%)</span>
-                      <span class="mono" style="margin-left:auto">
-                        {range_note}</span>
-                    </div>
-                    """,
-                    unsafe_allow_html=True)
-                st.plotly_chart(chart_new_vs_closed(view),
-                                width="stretch")
-                st.markdown(
-                    f"""
-                    <div style="border-top:1px solid #BEC9C2;
-                         padding-top:8px;display:flex;
-                         justify-content:space-between;flex-wrap:wrap;
-                         gap:8px">
-                      <span class="mono">{diag['source_line']}</span>
-                      <span style="font-size:12px;color:#3F4944">
-                        Stoppage Ratio = Closed SIPs ÷ New SIPs
-                        Registered</span>
-                    </div>
-                    """,
-                    unsafe_allow_html=True)
+            components.html(
+                render_chart_html(build_chart_data(sip)),
+                height=700, scrolling=False)
+            st.caption(
+                "Interactive chart: switch between New vs. Closed, "
+                "Contribution and Avg. Ticket, change the timeframe, "
+                "click legend items to isolate a series, and hover a "
+                "month for its breakdown. Every value comes from the "
+                "loaded file; missing months show no bar.")
 
         with kpi_col:
             points = latest["mom_stoppage_pct_points"]
@@ -591,26 +462,6 @@ def page_sip_health(sip):
             "file only. They describe what changed; they do not claim "
             "why. Main question: Why are SIP closures rising in India, "
             "and what should an AMC do about it?")
-
-    # --- Contribution + average charts ---
-    ccol1, ccol2 = st.columns(2, gap="medium")
-    with ccol1:
-        with st.container(key="contrib_card"):
-            st.plotly_chart(chart_contribution(sip), width="stretch")
-            st.caption(
-                "SIP contribution is the total money collected through "
-                "SIPs in the month, in Rs crore, as reported in the "
-                "source file.")
-    with ccol2:
-        with st.container(key="avg_card"):
-            st.plotly_chart(chart_avg_contribution(sip), width="stretch")
-            st.caption(HOW_CALCULATED["avg_contribution_rs"])
-            missing_avg = sip[sip["avg_contribution_rs"].isna()]
-            if not missing_avg.empty:
-                months = ", ".join(missing_avg["month_label"])
-                st.caption(
-                    f"Data not available for {months}. The line breaks "
-                    "there instead of joining across missing months.")
 
     with st.expander("How these headline numbers are calculated"):
         st.write(HOW_CALCULATED["stoppage_ratio_pct"])
