@@ -1,0 +1,62 @@
+# Build the static SIP Checkup site and deploy it to GitHub Pages.
+#
+# On every push to main this workflow:
+#   1. installs the build dependencies (no Streamlit needed),
+#   2. runs build_static.py, which regenerates docs/ from the
+#      /data files using the same src modules as the Streamlit app,
+#   3. deploys docs/ to GitHub Pages.
+#
+# One-time setup in the repository: Settings -> Pages -> Build and
+# deployment -> Source: "GitHub Actions".
+
+name: Deploy static site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "pandas>=2.2" "openpyxl>=3.1" "jinja2>=3.1"
+
+      - name: Build the static site into docs/
+        run: python build_static.py --out docs
+
+      - name: Upload the site for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
