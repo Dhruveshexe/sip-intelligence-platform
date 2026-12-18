@@ -108,8 +108,8 @@ _TEMPLATE = r"""
   .kpi-top { display: flex; justify-content: space-between;
     align-items: center; gap: 8px; }
   .kpi-label { display: flex; align-items: center; gap: 7px;
-    font-size: 11px; font-weight: 600; letter-spacing: 0.6px;
-    text-transform: uppercase; color: #3F4944; }
+    font-size: 10px; font-weight: 600; letter-spacing: 0.4px;
+    text-transform: uppercase; color: #3F4944; white-space: nowrap; }
   .kpi-dot { width: 8px; height: 8px; border-radius: 9999px; }
   .kpi-badge { padding: 2px 8px; border-radius: 9999px;
     font-size: 11px; font-weight: 600;
@@ -118,9 +118,11 @@ _TEMPLATE = r"""
   .badge-orange { background: #FFDBCA; color: #682C00; }
   .badge-grey { background: #EAEFED; color: #3F4944; }
   .kpi-value { margin-top: 6px; font-family: 'Space Mono', monospace;
-    font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
-  .kpi-sub { font-size: 11px; color: #6F7973; margin-left: 6px;
-    font-family: 'Commissioner', sans-serif; font-weight: 400; }
+    font-size: 20px; font-weight: 700; letter-spacing: -0.3px;
+    white-space: nowrap; }
+  .kpi-sub { display: block; font-size: 11px; color: #6F7973;
+    margin-top: 2px; font-family: 'Commissioner', sans-serif;
+    font-weight: 400; white-space: nowrap; }
   .chart-section { padding: 16px 20px 8px; }
   .legend-row { display: flex; flex-wrap: wrap; gap: 8px;
     align-items: center; justify-content: space-between;
@@ -603,7 +605,9 @@ _TEMPLATE = r"""
           var vl = el("text", { x: p.x, y: p.y - 10,
             "text-anchor": "middle", fill: "#9B4500",
             "font-size": "10", "font-weight": "700",
-            "font-family": "Space Mono, monospace" });
+            "font-family": "Space Mono, monospace",
+            stroke: "#F5FAF8", "stroke-width": "3.5",
+            "paint-order": "stroke", "stroke-linejoin": "round" });
           vl.textContent = p.v.toFixed(1) + "%";
           lineLayer.appendChild(vl);
         }
