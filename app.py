@@ -94,7 +94,7 @@ st.markdown(
     .st-key-dl_excel_header button { background: #004532 !important; color: #FFFFFF !important; border-color: #004532 !important; }
     .st-key-dl_excel_header button:hover { background: #065F46 !important; }
     .st-key-dl_text_header button { background: #FFFFFF !important; color: #171D1C !important; }
-    .st-key-cta_crm button { background: #F0F5F3 !important; color: #004532 !important; border-color: #BEC9C2 !important; }
+    .st-key-cta_crm button { background: #F0F5F3 !important; color: #004532 !important; border-color: #BEC9C2 !important; white-space: normal !important; height: auto !important; min-height: 38px; }
     /* Cards and metrics */
     div[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #BEC9C2; border-radius: 8px; padding: 14px 16px; }
     div[data-testid="stMetricValue"] { font-family: 'Space Mono', monospace; font-size: 1.7rem; color: #171D1C; }
@@ -125,6 +125,7 @@ st.markdown(
     .kpi-delta { font-family: 'Commissioner', sans-serif; font-weight: 600; font-size: 12px; white-space: nowrap; }
     .kpi-desc { font-size: 12px; line-height: 17px; color: #3F4944; margin: 0 0 8px 0; }
     .kpi-foot { border-top: 1px solid #BEC9C2; padding-top: 6px; font-family: 'Space Mono', monospace; font-size: 12px; color: #3F4944; }
+    .rs { font-family: 'Commissioner', sans-serif; }
     .c-orange { color: #9B4500; } .c-green { color: #004532; } .c-dark { color: #171D1C; } .c-muted { color: #3F4944; }
     /* Legend */
     .legend-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 6px 0 2px 0; }
@@ -133,10 +134,10 @@ st.markdown(
     .swatch-line { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
     /* Ledger table */
     .ledger-wrap { overflow-x: auto; background: #FFFFFF; border: 1px solid #BEC9C2; border-radius: 8px; }
-    table.ledger { width: 100%; border-collapse: collapse; font-family: 'Commissioner', sans-serif; }
-    table.ledger th { background: #F0F5F3; border-bottom: 1px solid #BEC9C2; padding: 10px 16px; font-size: 12px; font-weight: 600; color: #3F4944; text-align: right; white-space: nowrap; }
+    table.ledger { width: 100%; min-width: 720px; border-collapse: collapse; font-family: 'Commissioner', sans-serif; }
+    table.ledger th { background: #F0F5F3; border-bottom: 1px solid #BEC9C2; padding: 10px 12px; font-size: 11px; font-weight: 600; color: #3F4944; text-align: right; white-space: nowrap; }
     table.ledger th:first-child { text-align: left; }
-    table.ledger td { padding: 10px 16px; border-bottom: 1px solid #DEE4E2; font-family: 'Space Mono', monospace; font-size: 14px; text-align: right; white-space: nowrap; }
+    table.ledger td { padding: 10px 12px; border-bottom: 1px solid #DEE4E2; font-family: 'Space Mono', monospace; font-size: 13px; text-align: right; white-space: nowrap; }
     table.ledger td:first-child { text-align: left; font-family: 'Commissioner', sans-serif; font-size: 14px; }
     table.ledger tr:last-child td { border-bottom: none; }
     table.ledger tr.prov td { background: #F0F5F3; color: #3F4944; font-size: 12px; }
@@ -349,12 +350,12 @@ def _ledger_html(sip):
             f"<td>{format_value(r['closed_or_matured_lakh'])}</td>",
             f'<td class="{ratio_cls}">'
             f"{format_value(ratio, suffix='%')}</td>",
-            f"<td>₹{format_value(r['sip_contribution_cr'], decimals=0)}</td>"
+            f"<td><span class=\"rs\">₹</span>{format_value(r['sip_contribution_cr'], decimals=0)}</td>"
             if not pd.isna(r["sip_contribution_cr"])
             else "<td>Data not available</td>",
             f"<td>{format_value(active_cr)}</td>"
             if active_cr is not None else "<td>Data not available</td>",
-            f"<td>₹{format_value(r['avg_contribution_rs'], decimals=0)}</td>"
+            f"<td><span class=\"rs\">₹</span>{format_value(r['avg_contribution_rs'], decimals=0)}</td>"
             if not pd.isna(r["avg_contribution_rs"])
             else "<td>Data not available</td>",
         ]
@@ -386,7 +387,7 @@ def page_sip_health(sip):
                  else "badge-success")
     badge_dot = SECONDARY if diag["badge_level"] == "warning" else SUCCESS
     with st.container(key="diag_banner"):
-        bcol, ccol = st.columns([5, 1.4])
+        bcol, ccol = st.columns([4.4, 1.6])
         with bcol:
             st.markdown(
                 f"""
@@ -395,18 +396,16 @@ def page_sip_health(sip):
                         style="background:{badge_dot}"></span>
                   {diag['badge']}
                 </span>
-                <span class="mono" style="margin-left:8px">
-                  {diag['source_line']}</span>
+                <div class="mono" style="margin-top:6px">
+                  {diag['source_line']}</div>
                 <div class="diag-headline">{diag['headline']}</div>
                 <p class="diag-para">{diag['paragraph']}</p>
                 """,
                 unsafe_allow_html=True)
         with ccol:
             st.write("")
-            if st.button("Inspect 5 CRM Retention Ideas →",
-                         key="cta_crm"):
-                st.session_state["page_nav"] = "CRM Enhancement Ideas"
-                st.rerun()
+            st.button("Inspect 5 CRM Retention Ideas →",
+                      key="cta_crm", on_click=_go_to_crm_page)
 
     # --- Chart + KPI stack ---
     with st.container(key="health_main"):
@@ -566,14 +565,17 @@ def page_sip_health(sip):
                     source_line),
                 _kpi_card(
                     "Avg. Amount per SIP", latest["month_label"],
-                    ("₹" + format_value(latest["avg_contribution_rs"],
-                                         decimals=0)
+                    ('<span class="rs">₹</span>'
+                     + format_value(latest["avg_contribution_rs"],
+                                    decimals=0)
                      if not pd.isna(latest["avg_contribution_rs"])
                      else "Data not available"),
                     "c-green", avg_delta, "c-green",
                     avg_desc, source_line),
             ])
-            st.markdown(f'<div class="kpi-grid">{cards}</div>',
+            cards_html = "".join(
+                line.strip() for line in cards.splitlines())
+            st.markdown(f'<div class="kpi-grid">{cards_html}</div>',
                         unsafe_allow_html=True)
 
     # --- What the data says ---
@@ -1118,6 +1120,11 @@ def page_data_quality(data, sip, findings):
     )
 
 
+def _go_to_crm_page():
+    """Button callback: open the CRM page (runs before widgets)."""
+    st.session_state["page_nav"] = "CRM Enhancement Ideas"
+
+
 def render_header(data, sip, findings):
     """Top app shell: brand, honest data badge, export buttons."""
     verify_pending = False
@@ -1206,8 +1213,10 @@ def render_footer(sip):
 def main():
     data, sip, findings = load_data()
     render_header(data, sip, findings)
+    if "page_nav" not in st.session_state:
+        st.session_state["page_nav"] = "SIP Health"
     with st.container(key="topnav"):
-        page = st.radio("Pages", PAGES, horizontal=True,
+        page = st.radio("Pages", PAGES, horizontal=True, index=None,
                         key="page_nav", label_visibility="collapsed")
 
     if page == "SIP Health":
